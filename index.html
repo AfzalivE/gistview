@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>gistview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #aaa; font: 14px/1.5 system-ui, sans-serif; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+  p { padding: 24px; margin: 0; }
+  code { color: #ddd; }
+</style>
+</head>
+<body>
+<p id="msg">Loading…</p>
+<script>
+// Renders an HTML file from a gist: #<gistId> or #<gistId>/<fileName>.
+// The gist content runs in a sandboxed iframe, isolated from this origin.
+main();
+window.addEventListener("hashchange", main);
+
+async function main() {
+  const [gistId, fileName] = decodeURIComponent(location.hash.slice(1)).split("/");
+  if (!gistId) return show("Usage: <code>#&lt;gistId&gt;</code> or <code>#&lt;gistId&gt;/&lt;fileName&gt;</code>");
+  try {
+    const gist = await fetchJson(`https://api.github.com/gists/${encodeURIComponent(gistId)}`);
+    const file = pickFile(gist.files, fileName);
+    if (!file) return show("No HTML file found in this gist.");
+    document.title = file.filename;
+    render(file.truncated ? await fetchText(file.raw_url) : file.content);
+  } catch (error) {
+    show(`Failed to load gist: ${escapeHtml(error.message)}`);
+  }
+}
+
+function pickFile(files, fileName) {
+  const all = Object.values(files);
+  if (fileName) return files[fileName];
+  return files["index.html"] ?? all.find((f) => f.filename.endsWith(".html")) ?? all[0];
+}
+
+function render(html) {
+  const frame = document.createElement("iframe");
+  frame.sandbox = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
+  frame.srcdoc = html;
+  document.body.replaceChildren(frame);
+}
+
+async function fetchJson(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+async function fetchText(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+
+function show(html) {
+  document.body.innerHTML = `<p>${html}</p>`;
+}
+
+function escapeHtml(text) {
+  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+</script>
+</body>
+</html>
